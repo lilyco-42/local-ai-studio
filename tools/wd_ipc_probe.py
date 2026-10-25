@@ -383,6 +383,38 @@ def build_bundled_fixture(work: str, contract_path: str, capability: str = "对�
     return fixture
 
 
+def packaged_want(delivery: dict, contract_path: str) -> dict:
+    """安装包里真有的引擎 → 该翻成 installed=true 的能力集合。
+
+    引擎名只认合同表。清单里出现合同没有的名字就判死：否则 UI 会多出一行没人实现的
+    能力而这条判据还是绿的。对话引擎必须有——安装按钮与状态条都在对话页。
+    """
+    if not isinstance(delivery, dict):
+        raise ProbeError(f"交付清单不是对象：{type(delivery).__name__}")
+    engines = delivery.get("engines")
+    if not isinstance(engines, list) or not engines:
+        raise ProbeError(f"交付清单里没有 engines：{engines!r}")
+    with open(contract_path, encoding="utf-8") as fh:
+        contract = json.load(fh)
+    by_engine = {}
+    for name, cap in contract["capabilities"].items():
+        engine = (cap or {}).get("engine")
+        if engine:
+            by_engine[engine] = name
+    want = {name: False for name in EXPECTED_CAPABILITIES}
+    for row in engines:
+        engine = (row or {}).get("engine") if isinstance(row, dict) else None
+        if engine not in by_engine:
+            raise ProbeError(f"清单里的引擎 {engine!r} 不在合同表里：{sorted(by_engine)}")
+        name = by_engine[engine]
+        if name not in want:
+            raise ProbeError(f"引擎 {engine!r} 映射到 UI 没有的能力 {name!r}")
+        want[name] = True
+    if not want["对话"]:
+        raise ProbeError(f"安装包里没有对话引擎（安装按钮与状态条都跟着对话页）：{engines!r}")
+    return want
+
+
 def check_payload_source(view, mode: str) -> None:
     """UI 用来决定显不显示安装入口的那份来源描述。"""
     if not isinstance(view, dict):
@@ -600,9 +632,12 @@ def invoke(driver: Driver, sid: str, command: str):
     return result.get("value")
 
 
-def drive_install(driver: Driver, sid: str, root: str, capability: str, delivery: dict,
-                  timeout: float, remote: bool, hint: str) -> None:
-    """点一次安装按钮，再点一次验证幂等；两条来源路径共用这段判据。"""
+def drive_install(driver: Driver, sid: str, root: str, want: dict, delivery: dict,
+                  timeout: float, remote: bool, hint: str, chip: str) -> None:
+    """点一次安装按钮，再点一次验证幂等；三条来源路径共用这段判据。
+
+    `want` 是点完之后 status 必须报出的 installed 映射；`chip` 是对话页状态条应显示的样子。
+    """
     ready_deadline = time.monotonic() + min(60.0, timeout)
 
     def button_ready():
@@ -625,7 +660,6 @@ def drive_install(driver: Driver, sid: str, root: str, capability: str, delivery
     if clicked is not True:
         raise ProbeError(f"点安装按钮没有回 true：{clicked!r}")
 
-    want = {name: name == capability for name in EXPECTED_CAPABILITIES}
     install_deadline = time.monotonic() + timeout
 
     def installed_now():
@@ -650,7 +684,7 @@ def drive_install(driver: Driver, sid: str, root: str, capability: str, delivery
         current = driver.execute(sid, UI_STATE_JS)
         if not isinstance(current, dict):
             return None
-        if current.get("chip") != f"{capability} · 未启动":
+        if current.get("chip") != chip:
             return None
         return current
 
@@ -684,6 +718,22 @@ def run(args) -> int:
                           ("--install-bundled", args.install_bundled)):
         if value and value != "对话":
             raise ValueError(f"{option} 只驱动对话页：安装按钮与状态条跟着当前页签走")
+    packaged_delivery = None
+    packaged_wants = None
+    if args.install_packaged:
+        if os.environ.get(BUNDLED_ENV):
+            raise ProbeError(
+                f"这条车道不许设 {BUNDLED_ENV}：它要证明的正是安装包资源目录能被发现")
+        with open(args.install_packaged, encoding="utf-8") as fh:
+            packaged_delivery = json.load(fh)
+        if not isinstance(packaged_delivery, dict) or packaged_delivery.get("os") != args.platform:
+            raise ProbeError(
+                f"交付清单的 os 是 {(packaged_delivery or {}).get('os')!r}，期望 {args.platform!r}")
+        packaged_wants = packaged_want(packaged_delivery, args.contract)
+        if sum(packaged_wants.values()) < 2:
+            raise ProbeError(
+                f"安装包只带了 {sum(packaged_wants.values())} 个能力：{packaged_wants!r}，"
+                "这不像一份完整的运行组件清单")
     native = args.native_driver or shutil.which("WebKitWebDriver")
     if not native:
         raise ProbeError(
@@ -712,7 +762,8 @@ def run(args) -> int:
 
         rows = invoke(driver, sid, "status")
         fresh = (args.expect_not_installed or bool(args.plant_payload)
-                 or bool(args.install_payload) or bool(args.install_bundled))
+                 or bool(args.install_payload) or bool(args.install_bundled)
+                 or bool(args.install_packaged))
         check_status(rows, installed=False if fresh else None)
         say("status: " + " / ".join(
             f"{row['capability']}(available={row['available']},installed={row['installed']},"
@@ -812,8 +863,10 @@ def run(args) -> int:
                 check_payload_source(invoke(driver, sid, "payload_source"), "remote")
                 delivery = fixture["delivery"]
                 say(f"fixture: {len(delivery['files'])} 个对象 + 根清单，经 {manifest_url}")
-                drive_install(driver, sid, root, args.install_payload, delivery,
-                              args.timeout, remote=True, hint="远程源")
+                drive_install(driver, sid, root,
+                              {name: name == args.install_payload for name in EXPECTED_CAPABILITIES},
+                              delivery, args.timeout, remote=True, hint="远程源",
+                              chip=f"{args.install_payload} · 未启动")
             finally:
                 if server is not None:
                     stop_server(server, thread)
@@ -822,9 +875,20 @@ def run(args) -> int:
         if args.install_bundled:
             check_payload_source(invoke(driver, sid, "payload_source"), "bundled")
             say(f"bundled: {bundled_fixture['bundled_root']}（同一份合成交付清单，不联网）")
-            drive_install(driver, sid, root, args.install_bundled,
+            drive_install(driver, sid, root,
+                          {name: name == args.install_bundled for name in EXPECTED_CAPABILITIES},
                           bundled_fixture["delivery"], args.timeout,
-                          remote=False, hint="安装包自带")
+                          remote=False, hint="安装包自带",
+                          chip=f"{args.install_bundled} · 未启动")
+
+        if args.install_packaged:
+            check_payload_source(invoke(driver, sid, "payload_source"), "bundled")
+            say(f"packaged: {args.install_packaged}（{len(packaged_delivery['files'])} 个对象，"
+                f"没设 {BUNDLED_ENV}，只能靠安装包资源目录）")
+            say("packaged(期望): " + " / ".join(
+                f"{name}(installed={value})" for name, value in packaged_wants.items()))
+            drive_install(driver, sid, root, packaged_wants, packaged_delivery,
+                          args.timeout, remote=False, hint="安装包自带", chip="对话 · 未启动")
 
         if args.negative_control:
             spoofed = EXPECTED_CAPABILITIES[:-1] + ("不存在的能力",)
@@ -874,6 +938,10 @@ def main(argv=None) -> int:
     payload.add_argument("--install-bundled", metavar="CAPABILITY", default=None,
                          help="把合成载荷打成包内对象键布局，用 %s 指给外壳，"
                               "点 UI 的安装按钮，要求离线落盘、逐文件校验、第二次安装 0 写入"
+                              % BUNDLED_ENV)
+    payload.add_argument("--install-packaged", metavar="MANIFEST", default=None,
+                         help="用安装包解出来的真实交付清单：不设 %s，靠 Tauri 资源目录发现"
+                              "内置载荷，点 UI 的安装按钮，要求清单里每个能力都装好并逐文件校验"
                               % BUNDLED_ENV)
     parser.add_argument("--log", default=os.path.join(tempfile.gettempdir(), "wd-ipc-probe.log"))
     args = parser.parse_args(argv)

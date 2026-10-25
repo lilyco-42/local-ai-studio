@@ -204,3 +204,66 @@ jobs:
             --out "$BUNDLED"
           ls -l "$PKG"
           du -sh "$BUNDLED"
+      - name: 解出来的安装包自己找到内置载荷（真窗口点一次，离线）
+        if: matrix.os == 'ubuntu-latest'
+        timeout-minutes: 25
+        env:
+          GDK_BACKEND: x11
+          WEBKIT_DISABLE_COMPOSITING_MODE: "1"
+          WEBKIT_DISABLE_DMABUF_RENDERER: "1"
+          WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: "1"
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          NO_AT_BRIDGE: "1"
+          GLOB: ${{ matrix.glob }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=($GLOB)
+          if [ ${#files[@]} -ne 1 ]; then
+            echo "BAD: 期望 1 个安装包，实际 ${#files[@]} 个：${files[*]}"
+            exit 1
+          fi
+          # 按真实安装布局解开：二进制在 usr/bin，资源在 usr/lib/<产品名>。
+          # Tauri 的 resource_dir 就是 exe_dir/../lib/<产品名>，所以这棵树与装完后的相对位置一致。
+          ROOT="$RUNNER_TEMP/packaged-linux-x64"
+          rm -rf "$ROOT"
+          mkdir -p "$ROOT"
+          dpkg-deb -x "${files[0]}" "$ROOT"
+          BIN=$(find "$ROOT/usr/bin" -maxdepth 1 -type f -perm -u+x)
+          COUNT=$(printf '%s\n' "$BIN" | grep -c . || true)
+          if [ "$COUNT" -ne 1 ]; then
+            echo "BAD: usr/bin 下的可执行文件有 $COUNT 个，期望 1 个"
+            ls -l "$ROOT/usr/bin"
+            exit 1
+          fi
+          APP="$BIN"
+          FOUND=$(find "$ROOT" -type f -path '*/bundled/delivery-manifest.json')
+          if [ -z "$FOUND" ] || [ "$(printf '%s\n' "$FOUND" | wc -l)" -ne 1 ]; then
+            echo "BAD: 交付清单命中不唯一：${FOUND:-（没有）}"
+            exit 1
+          fi
+          echo "binary: $APP"
+          echo "manifest: $FOUND（$(stat -c %s "$FOUND") 字节）"
+          ls -d "$ROOT"/usr/lib/*/bundled
+          sudo apt-get install -y xvfb
+          # ubuntu-latest 已迁到 26.04：驱动包从 webkit2gtk-driver 改名 webkitgtk-webdriver
+          if ! sudo apt-get install -y webkit2gtk-driver; then
+            sudo apt-get install -y webkitgtk-webdriver
+          fi
+          command -v WebKitWebDriver
+          if ! command -v tauri-driver >/dev/null 2>&1; then
+            cargo install tauri-driver --locked --version 2.1.0
+          fi
+          tauri-driver --help | head -6
+          mkdir -p "$RUNNER_TEMP/home-packaged" "$RUNNER_TEMP/data-packaged"
+          # 不设 LOCAL_AI_BUNDLED_PAYLOAD：这条车道要证明的是安装包资源目录能被发现
+          xvfb-run -a -s "-screen 0 1024x768x24" env \
+            HOME="$RUNNER_TEMP/home-packaged" \
+            XDG_DATA_HOME="$RUNNER_TEMP/data-packaged" \
+            python3 "$GITHUB_WORKSPACE/tools/wd_ipc_probe.py" \
+            --app "$APP" \
+            --native-driver "$(command -v WebKitWebDriver)" \
+            --install-packaged "$FOUND" \
+            --expect-not-installed \
+            --negative-control \
+            --timeout 240

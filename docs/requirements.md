@@ -98,7 +98,7 @@ Apple Silicon Mac、x64/ARM64 Windows、x64 Linux；引擎以 llama.cpp（GGUF�
 
 ## 验收标准（在当前唯一可用验证手段 = GitHub Actions 下）
 
-1. `ci.yml`：1025 个单测绿（重数：`python -W error::ResourceWarning -m unittest discover -s tests
+1. `ci.yml`：1033 个单测绿（重数：`python -W error::ResourceWarning -m unittest discover -s tests
    -p "test_*.py"`；按文件数就 `python -m unittest tests.<模块名>`。2026-10-20 实测逐文件：
    `test_yaml_gate.py` 闸门自己（含 workflow 文件清单与磁盘覆盖对照）17、`test_lane_argv.py` 车道 ↔ 启动表一致（含 15 个 workflow 文本变异）10、
    `test_sideload.py` sideload 按内容认领（6 条源码变异体 + 三个真上游文件）22、
@@ -137,7 +137,8 @@ Apple Silicon Mac、x64/ARM64 Windows、x64 Linux；引擎以 llama.cpp（GGUF�
    车道文本与已知坏对照 / `installed=false` 与"运行组件未安装"状态条 / 硬件条与入门档卡片的
    真渲染字段 / 中心服务器默认关闭与命令预览 /
    合成本地对象桶 + 真实 intake 清单的装后逐字节核对与第二次安装 0 写入 /
-   包内对象键布局的离线首装与来源描述形状）59、
+   包内对象键布局的离线首装与来源描述形状 / 解出来的安装包按真实布局自己发现资源目录下的载荷、
+   清单里每个能力都装上且逐文件相符）67、
    `test_recommend_image.py` 生图档位表 31、`test_machine_budget.py` 装机预算 21、
    `test_lane_replay_report.py` 给分段、预跑与 job 数计数，并把上面这份逐文件账按模块 import 复算
    （1 条正控 + 4 个计数变异 + 合写加法自洽），另按锚点复算 README 与两份文档里 7 处

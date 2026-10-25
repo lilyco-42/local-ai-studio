@@ -23,8 +23,16 @@ import wd_ipc_probe as wd  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 WF = os.path.join(ROOT, ".github", "workflows", "shell.yml")
+INSTALLER = os.path.join(ROOT, ".github", "workflows", "installer.yml")
 MAIN_JS = os.path.join(ROOT, "shell", "ui", "main.js")
 CONTRACT = os.path.join(ROOT, "pins", "shell-contract.json")
+
+
+def packaged_doc(engines=("llama", "whisper", "sd")):
+    return {
+        "schema": 1, "os": "linux-x64", "key_prefix": "payload/linux-x64",
+        "engines": [{"engine": name} for name in engines], "files": [],
+    }
 
 
 def row(name, **overrides):
@@ -449,6 +457,35 @@ class TestFixtureServer(unittest.TestCase):
                 wd.stop_server(server, thread)
 
 
+class TestPackagedManifest(unittest.TestCase):
+    def test_real_linux_payload_maps_to_the_three_server_capabilities(self) -> None:
+        want = wd.packaged_want(packaged_doc(), CONTRACT)
+        self.assertEqual(want, {"对话": True, "字幕": True, "文字识别": False, "生图": True})
+
+    def test_an_ocr_engine_in_the_manifest_maps_too(self) -> None:
+        want = wd.packaged_want(packaged_doc(("llama", "oar-ocr")), CONTRACT)
+        self.assertEqual(want, {"对话": True, "字幕": False, "文字识别": True, "生图": False})
+
+    def test_engine_missing_from_the_contract_is_rejected(self) -> None:
+        with self.assertRaisesRegex(wd.ProbeError, "不在合同表"):
+            wd.packaged_want(packaged_doc(("llama", "comfy")), CONTRACT)
+
+    def test_a_package_without_the_dialog_engine_is_rejected(self) -> None:
+        with self.assertRaisesRegex(wd.ProbeError, "没有对话引擎"):
+            wd.packaged_want(packaged_doc(("whisper", "sd")), CONTRACT)
+
+    def test_empty_or_malformed_engines_are_rejected(self) -> None:
+        for doc in ({"engines": []}, {"engines": "llama"}, {}, []):
+            with self.subTest(doc=doc), self.assertRaises(wd.ProbeError):
+                wd.packaged_want(doc, CONTRACT)
+
+    def test_packaged_flag_is_exclusive_with_the_fixture_modes(self) -> None:
+        for other in (["--install-bundled", "对话"], ["--install-payload", "对话"],
+                      ["--plant-payload", "对话"]):
+            with self.subTest(other=other), self.assertRaises(SystemExit):
+                wd.main(["--app", "/tmp/x", "--install-packaged", "m.json"] + other)
+
+
 class TestSourceName(unittest.TestCase):
     def test_python_constant_matches_the_rust_source_name(self) -> None:
         path = os.path.join(ROOT, "shell", "core", "src", "payload_fetch.rs")
@@ -643,6 +680,51 @@ class TestWorkflow(unittest.TestCase):
             with self.subTest(needle=needle):
                 self.assertIn(needle, run)
         for forbidden in ("start_engine", "curl ", "wget ", "--install-payload"):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden, run)
+
+
+class TestInstallerWorkflow(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        with open(INSTALLER, encoding="utf-8") as fh:
+            cls.steps = yaml.safe_load(fh)["jobs"]["bundle"]["steps"]
+
+    def step(self, needle: str) -> dict:
+        hits = [s for s in self.steps if needle in (s.get("name") or "")]
+        self.assertEqual(len(hits), 1, f"{needle!r} 命中 {len(hits)} 步，判据不知道该指哪一步")
+        return hits[0]
+
+    def test_packaged_step_runs_the_binary_out_of_the_extracted_deb(self) -> None:
+        static = self.step("安装包里必须真有这棵运行组件")
+        packaged = self.step("解出来的安装包自己找到内置载荷")
+        self.assertEqual(packaged["if"], "matrix.os == 'ubuntu-latest'")
+        self.assertLessEqual(packaged["timeout-minutes"], 30)
+        self.assertLess(self.steps.index(static), self.steps.index(packaged))
+        run = packaged["run"]
+        for needle in (
+            "dpkg-deb -x",
+            '"$ROOT/usr/bin"',
+            'APP="$BIN"',
+            '--app "$APP"',
+            '--install-packaged "$FOUND"',
+            "--expect-not-installed",
+            "--negative-control",
+            'HOME="$RUNNER_TEMP/home-packaged"',
+            'XDG_DATA_HOME="$RUNNER_TEMP/data-packaged"',
+            "webkit2gtk-driver",
+            "webkitgtk-webdriver",
+            "cargo install tauri-driver --locked --version 2.1.0",
+            'xvfb-run -a',
+        ):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, run)
+
+    def test_packaged_step_does_not_point_at_a_fixture(self) -> None:
+        """这条车道要证明的是资源目录发现；环境变量指路会把要证的事绕过去。"""
+        run = self.step("解出来的安装包自己找到内置载荷")["run"]
+        for forbidden in ("LOCAL_AI_BUNDLED_PAYLOAD=", "--install-bundled",
+                          "--install-payload", "start_engine", "curl ", "wget "):
             with self.subTest(forbidden=forbidden):
                 self.assertNotIn(forbidden, run)
 
