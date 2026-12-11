@@ -22,6 +22,8 @@ import re
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, ".."))
@@ -82,6 +84,26 @@ def rebuild(c: dict | None = None, m: dict | None = None,
     return rv.build(c if c is not None else captures(),
                     m if m is not None else matrix(),
                     p if p is not None else plan())
+
+
+class TestFetchWindow(unittest.TestCase):
+    def test_missing_pin_is_explicit_failure(self):
+        page = [{"tag_name": "other"}, {"tag_name": "older"}]
+        with tempfile.TemporaryDirectory() as d, patch.object(rv, "_get", return_value=page):
+            dest = os.path.join(d, "window.json")
+            with self.assertRaisesRegex(SystemExit, "仍没有 missing"):
+                rv.fetch(dest, {"llama": "example/repo"}, {"llama": "missing"}, 100)
+            self.assertFalse(os.path.exists(dest))
+
+    def test_pin_beyond_original_five_pages(self):
+        def release(tag):
+            return {"tag_name": tag, "published_at": "2026-01-01T00:00:00Z", "assets": []}
+        pages = [[release(f"new-{i}")] for i in range(5)] + [[release("pin")]]
+        with tempfile.TemporaryDirectory() as d, patch.object(rv, "_get", side_effect=pages) as get:
+            dest = os.path.join(d, "window.json")
+            rv.fetch(dest, {"llama": "example/repo"}, {"llama": "pin"}, 1)
+            self.assertEqual(get.call_count, 6)
+            self.assertEqual(load(dest)["example/repo@pin"]["releases"][-1]["tag"], "pin")
 
 
 class TestArtifact(unittest.TestCase):

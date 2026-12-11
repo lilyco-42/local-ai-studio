@@ -33,7 +33,7 @@ sys.path.insert(0, HERE)
 import backends as bd  # noqa: E402  同一份名字读者，不在这里另写一遍分类规则
 
 PER_PAGE = 100
-MAX_PAGES = 5
+MAX_PAGES = 20
 KEEP_MIN = 25
 # 这些扩展名不可能是可执行产物（nightly 指针文件、jar 包、校验清单、文档）。
 # backends.classify 只看包名里的平台与后端词，不看扩展名 —— 这一层要看，否则
@@ -341,7 +341,10 @@ def fetch(dest: str, repos: dict, pinned: dict, per_page: int = PER_PAGE) -> Non
                 break
         if len(body) < 2:
             raise SystemExit(f"BAD: {repo} 只回了 {len(body)} 个 release，窗口太小不能算版本轴")
-        at = next(i for i, x in enumerate(body) if x["tag_name"] == want)
+        at = next((i for i, x in enumerate(body) if x["tag_name"] == want), None)
+        if at is None:
+            raise SystemExit(f"BAD: {repo} 翻了 {pages} 页仍没有 {want} —— "
+                             "上游可能撤了标签或钉值超出查询窗口，不能算核对过")
         keep = max(KEEP_MIN, at + 1)
         if len(body) > keep:
             print("裁剪", repo, "丢掉更老的", len(body) - keep, "个（保留到钉住那颗与最近",
