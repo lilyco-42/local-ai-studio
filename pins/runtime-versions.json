@@ -10009,7 +10009,7 @@
  },
  "from": "GitHub releases 列表（tag / published_at / asset 的 name+size+digest），按 payload-plan 钉的三个仓库各自翻到钉住那一颗为止",
  "per_page_policy": {
-  "max_pages": 5,
+  "max_pages": 20,
   "per_page": 100
  },
  "rule": {
