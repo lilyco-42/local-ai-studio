@@ -157,12 +157,12 @@
    "cors": {
     "flag": "--cors-origins",
     "upstream_default": "*",
-    "value": "localhost"
+    "value": "http://localhost:1420"
    },
    "engine": "llama",
    "install_stage": "first_run",
    "lifecycle": {
-    "because": "引擎自带 --api-key，且 CORS 已从上游默认的 * 收窄到 localhost",
+    "because": "引擎自带 --api-key，且 CORS 已从上游默认的 * 收窄到 http://localhost:1420",
     "idle_timeout_secs": null,
     "mode": "resident"
    },
@@ -179,7 +179,7 @@
        "--port",
        "{port}",
        "--cors-origins",
-       "localhost",
+       "http://localhost:1420",
        "--api-key",
        "{token}"
       ],
@@ -192,7 +192,7 @@
        "--port",
        "{port}",
        "--cors-origins",
-       "localhost",
+       "http://localhost:1420",
        "--api-key",
        "{token}"
       ],
@@ -205,7 +205,7 @@
        "--port",
        "{port}",
        "--cors-origins",
-       "localhost",
+       "http://localhost:1420",
        "--api-key",
        "{token}"
       ]
@@ -271,7 +271,7 @@
        "--port",
        "{port}",
        "--cors-origins",
-       "localhost",
+       "http://localhost:1420",
        "--api-key",
        "{token}"
       ],
@@ -284,7 +284,7 @@
        "--port",
        "{port}",
        "--cors-origins",
-       "localhost",
+       "http://localhost:1420",
        "--api-key",
        "{token}"
       ],
@@ -297,7 +297,7 @@
        "--port",
        "{port}",
        "--cors-origins",
-       "localhost",
+       "http://localhost:1420",
        "--api-key",
        "{token}"
       ]
@@ -328,7 +328,7 @@
        "--port",
        "{port}",
        "--cors-origins",
-       "localhost",
+       "http://localhost:1420",
        "--api-key",
        "{token}"
       ],
@@ -341,7 +341,7 @@
        "--port",
        "{port}",
        "--cors-origins",
-       "localhost",
+       "http://localhost:1420",
        "--api-key",
        "{token}"
       ],
@@ -354,7 +354,7 @@
        "--port",
        "{port}",
        "--cors-origins",
-       "localhost",
+       "http://localhost:1420",
        "--api-key",
        "{token}"
       ]

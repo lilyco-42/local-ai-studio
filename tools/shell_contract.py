@@ -43,7 +43,7 @@ REQUEST_ADDENDA = {"字幕": {"response_format": "srt"}}
 # 生命周期是**我们的决定**，理由必须能指回上游事实或验收条款。
 LIFECYCLE = {
     "对话": {"mode": "resident", "idle_timeout_secs": None,
-             "because": "引擎自带 --api-key，且 CORS 已从上游默认的 * 收窄到 localhost"},
+             "because": "引擎自带 --api-key，且 CORS 已从上游默认的 * 收窄到 http://localhost:1420"},
     "字幕": {"mode": "on_demand", "idle_timeout_secs": IDLE_MAX,
              "because": "上游没有鉴权旗标且默认回 Access-Control-Allow-Origin: * —— "
                         "常驻等于对任意本地网页开放，只能缩短暴露窗口"},

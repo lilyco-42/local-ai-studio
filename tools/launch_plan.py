@@ -99,13 +99,13 @@ SPEC = {
         "auth": {"engine_supports_api_key": True,
                  "argv": ["--api-key", "{token}"],
                  "note": "llama 有 --api-key；即便这样外壳仍是唯一监听口"},
-        # 上游默认 CORS 是 `*`（common/common.h:656）。验收第 10 条第①句要的是"收窄到应用来源"，
-        # 而 llama 对 special value `localhost` 的语义是：只反射 host 为 localhost/127.0.0.1/::1
-        # 的 Origin（tools/server/server-http.cpp:336-345，`origin_is_localhost` 在 :75）。
+        # 上游默认 CORS 是 *（common/common.h:656）。special value localhost 只允许服务自身
+        # 的本机同源 Origin；桌面 UI 来自 http://localhost:1420，而服务监听 127.0.0.1:<port>，
+        # 两者跨源，因此必须显式允许桌面外壳的精确 Origin，不能只写 localhost。
         # 外壳自己反代时不发 Origin、UI 也不直连，所以这一层是纵深防御而不是主防线。
-        "cors": {"argv": ["--cors-origins", "localhost"],
+        "cors": {"argv": ["--cors-origins", "http://localhost:1420"],
                  "cite": ["llama-cors-flag", "llama-cors-star", "llama-cors-warn"],
-                 "note": "默认 * 会让任意网页直接读本地端口；localhost 只反射本机来源"},
+                 "note": "默认 * 会让任意网页直接读本地端口；只允许桌面外壳来源 http://localhost:1420"},
         "readiness": {"method": "GET", "path": "/health", "expect_status": 200,
                       "cite": "llama-health-is-public",
                       "note": "上游明写这是 public endpoint（不查 api-key），所以带钥匙也能探活"},
@@ -486,8 +486,8 @@ def selftest() -> int:
         bad.append("cites_of 对没有引用的规格返回了东西 —— 空与有会混在一起")
     if SPEC["对话"]["auth"]["argv"][:1] != ["--api-key"]:
         bad.append("llama 的 --api-key 没进 argv 模板 —— 验收第 10 条第 ② 步就落不了地")
-    if (SPEC["对话"].get("cors") or {}).get("argv") != ["--cors-origins", "localhost"]:
-        bad.append("llama 的 CORS 没收窄到 localhost —— 上游默认 * 会让任意网页读本地端口")
+    if (SPEC["对话"].get("cors") or {}).get("argv") != ["--cors-origins", "http://localhost:1420"]:
+        bad.append("llama 的 CORS 没收窄到桌面外壳来源 http://localhost:1420 —— 上游默认 * 会让任意网页读本地端口")
     if any((SPEC[c].get("cors") or {}).get("argv") for c in SPEC if c != "对话"):
         bad.append("给上游没有该旗标的引擎写了 --cors-origins —— 这是替上游编事实")
     argv, problems = model_argv("生图", "16GB",

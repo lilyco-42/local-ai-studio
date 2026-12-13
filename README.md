@@ -231,7 +231,7 @@ gguf-parser-go、hf CLI，全部 MIT/Apache 且实测带活动度与产物表）
   验收第 10 条（外壳持有唯一监听口、自己发 token、UI 永不直连引擎端口）能不能成立，取决于引擎
   自己支持什么开关，这是事实不是设计选择。量清楚的四件事：`llama-server` **有** `--api-key`
   （`common/arg.cpp:3533`）且 `/health` 明写不查钥匙（`server.cpp:280`），CORS 默认 `*`
-  （`common.h:656`）但可以 `--cors-origins localhost` 只反射本机来源（`server-http.cpp:75`）；
+  （`common.h:656`）但可以 `--cors-origins http://localhost:1420` 只允许桌面外壳来源（`server-http.cpp:75`）；
   `whisper-server` 只有
   `--host/--port`（`:251/252`），整份文件查不到 `--api-key`/`api_key`；`sd-server` 只有
   `--listen-ip/--listen-port`（`runtime.cpp:193/198`）；`oar` 根本没有服务形态，而且必须带子命令
@@ -261,7 +261,7 @@ gguf-parser-go、hf CLI，全部 MIT/Apache 且实测带活动度与产物表）
   `--host`/`--listen-ip` 有没有逐字给 `127.0.0.1`（`$ADDR` 与"靠上游默认"都不算）、表里说上游查不到的
   旗标有没有混进来、`omit`/子命令对不对。只吃 shell 那一层（注释与 heredoc 正文先滤掉）。
   **验收第 10 条第①句在车道里是两截**：llama 那行必须真带 `--api-key`（变量必须在同一步被赋成
-  非空，`"{token}"` 原样传进去算不合格）与 `--cors-origins localhost`；同一段还必须有
+  非空，`"{token}"` 原样传进去算不合格）与 `--cors-origins http://localhost:1420`；同一段还必须有
   **无钥匙访问 `/props` 得 401** 的断言和**两个不同 Origin**（本机被反射 / 非本机拿不到 ACAO）
   的对照 —— 旗标传对了不等于门禁生效。
   实测四项能力都认出来（对话两段：无头 + 入门档）、问题 0 条；15 种 workflow 文本变异全被报（含丢钥匙、占位符、变量未赋值、

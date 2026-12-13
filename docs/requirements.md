@@ -279,7 +279,7 @@ Apple Silicon Mac、x64/ARM64 Windows、x64 Linux；引擎以 llama.cpp（GGUF�
    `--cors-origins` 收窄到应用来源；② whisper / sd **没有 key 可给**，只能按需起、用完停，或由外壳反代
    （外壳持有唯一端口并自己发 token）；③ UI 永不直连引擎端口。
    这一条现在有**源码级**与**表级**两层证据：`pins/launch-plan.json` 的每一行都写出了旗标
-   （llama 那行是 `--cors-origins localhost --api-key {token}`），`pins/shell-contract.json`
+   （llama 那行是 `--cors-origins http://localhost:1420 --api-key {token}`），`pins/launch-plan.json`
    把"谁有钥匙、没钥匙的引擎怎么活"钉成合同，`engine-live` 车道也加了运行时探针
    （无钥匙请求 `/props` 必须 401；`Origin: http://localhost:1420` 必须被反射；`https://evil.example`
    必须没有 ACAO）。但**外壳本身还没写**，所以 UI 那一半 `ui_checked=false`；这些探针 2026-10-21
@@ -558,7 +558,7 @@ Apple Silicon Mac、x64/ARM64 Windows、x64 Linux；引擎以 llama.cpp（GGUF�
 
     | 能力 | 起法 | 引擎自己有没有鉴权 | 上游出处 |
     |---|---|---|---|
-    | 对话 | `llama-server -m … --host 127.0.0.1 --port … --cors-origins localhost --api-key …` | **有** `--api-key`；CORS 可收窄 | `common/arg.cpp:3533`；`--cors-origins` = `common/arg.cpp:3372`、默认 `*` = `common/common.h:656`、`localhost` 只反射本机来源 = `tools/server/server-http.cpp:336-345`（`origin_is_localhost` 在 `:75`）；`/health` 那行明写 "public endpoint (no API key check)"（`tools/server/server.cpp:280`），所以带着钥匙也能探活 |
+    | 对话 | `llama-server -m … --host 127.0.0.1 --port … --cors-origins http://localhost:1420 --api-key …` | **有** `--api-key`；CORS 可收窄 | `common/arg.cpp:3533`；`--cors-origins` = `common/arg.cpp:3372`、默认 `*` = `common/common.h:656`、`http://localhost:1420` 只反射桌面外壳来源 = `tools/server/server-http.cpp:336-345`（`origin_is_localhost` 在 `:75`）；`/health` 那行明写 "public endpoint (no API key check)"（`tools/server/server.cpp:280`），所以带着钥匙也能探活 |
     | 字幕 | `whisper-server -m … --host 127.0.0.1 --port …` | **没有**（整份 server.cpp 里 `--api-key` 与 `api_key` 都查不到） | `examples/server/server.cpp:251/252`；默认就绑 127.0.0.1（`:59`） |
     | 生图 | `sd-server --diffusion-model … --clip_l … --t5xxl … --vae … --listen-ip 127.0.0.1 --listen-port …` | **没有** | `examples/server/runtime.cpp:193/198`；四份额外权重的旗标逐个在 `examples/common/common.cpp:407/411/421/471` 查到 |
     | 文字识别 | `oar ocr --det … --rec … --dict … --device … --format json --output <目录> <图片…>` | 没有服务形态，一次任务一个进程 | `oar-ocr-cli/src/args.rs:10/49/59/84/90`（这份文件里没有 `--port/--listen/--api-key`） |
@@ -688,7 +688,7 @@ Apple Silicon Mac、x64/ARM64 Windows、x64 Linux；引擎以 llama.cpp（GGUF�
     "没写所以靠上游默认"三种都算不合格（验收第 10 条讲的是我们传了什么，不是引擎默认什么）；
     ③ 表里声明"上游查不到"的旗标不许出现在车道里；④ `omit`（OCR 的 `--size`）与子命令 `oar ocr` 同样各查一遍；
     ⑤ 表里说引擎有钥匙的（llama），车道那行必须真带 `--api-key`：变量必须在同一步被赋成非空值，
-    `"{token}"` 原样传进去算不合格；⑥ CORS 也不能只写在表里：必须带 `--cors-origins localhost`，
+    `"{token}"` 原样传进去算不合格；⑥ CORS 也不能只写在表里：必须带 `--cors-origins http://localhost:1420`，
     同一段还要有**无钥匙访问得 401** 的断言和**两个不同 Origin**（本机被反射 / 非本机无 ACAO）——
     只带旗标、不做运行时对照，证明不了门禁真的生效。
     判据只吃 shell 那一层：`#` 注释与 heredoc 正文都先滤掉（本仓库真出过一次"判据钉着注释"的事故），
