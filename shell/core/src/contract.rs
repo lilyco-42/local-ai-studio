@@ -127,7 +127,7 @@ impl Contract {
             .collect();
         for (name, cap) in &self.capabilities {
             match cap.mode.as_str() {
-                "server" => Self::validate_server(name, cap, &auth_flags, &cors_flags, &mut bad),
+                "server" => Self::validate_server(name, cap, &mut bad),
                 "subprocess" => Self::validate_subprocess(name, cap, &mut bad),
                 other => bad.push(format!("{name}: 未知 mode {other:?}")),
             }
@@ -141,7 +141,15 @@ impl Contract {
                     }
                     for (tier, row) in &cell.argv_by_tier {
                         Self::validate_row(
-                            name, os, tier, cap, cell, row, &auth_flags, &cors_flags, &mut bad,
+                            name,
+                            os,
+                            tier,
+                            cap,
+                            cell,
+                            row,
+                            &auth_flags,
+                            &cors_flags,
+                            &mut bad,
                         );
                     }
                 } else {
@@ -153,7 +161,15 @@ impl Contract {
                     }
                     if let Some(row) = cell.argv.as_ref() {
                         Self::validate_row(
-                            name, os, "-", cap, cell, row, &auth_flags, &cors_flags, &mut bad,
+                            name,
+                            os,
+                            "-",
+                            cap,
+                            cell,
+                            row,
+                            &auth_flags,
+                            &cors_flags,
+                            &mut bad,
                         );
                     }
                 }
@@ -162,13 +178,7 @@ impl Contract {
         bad
     }
 
-    fn validate_server(
-        name: &str,
-        cap: &Capability,
-        auth_flags: &[String],
-        cors_flags: &[String],
-        bad: &mut Vec<String>,
-    ) {
+    fn validate_server(name: &str, cap: &Capability, bad: &mut Vec<String>) {
         let bind = cap.bind.as_deref().unwrap_or("");
         if bind != "127.0.0.1" {
             bad.push(format!("{name}: bind {bind:?} 不是逐字的 127.0.0.1"));
@@ -223,7 +233,9 @@ impl Contract {
         }
         match cap.readiness.as_ref() {
             Some(r) if r.path.starts_with('/') && !r.method.is_empty() && r.expect_status > 0 => {}
-            _ => bad.push(format!("{name}: 没有可用的就绪探针（method/path/expect_status）")),
+            _ => bad.push(format!(
+                "{name}: 没有可用的就绪探针（method/path/expect_status）"
+            )),
         }
         match cap.request.as_ref() {
             Some(req) if req.method.as_deref().unwrap_or("").is_empty() => {
@@ -250,7 +262,12 @@ impl Contract {
         if cap.bind.is_some() {
             bad.push(format!("{name}: subprocess 不该有 bind"));
         }
-        if cap.request.as_ref().and_then(|r| r.method.as_ref()).is_some() {
+        if cap
+            .request
+            .as_ref()
+            .and_then(|r| r.method.as_ref())
+            .is_some()
+        {
             bad.push(format!("{name}: subprocess 不该有 HTTP method"));
         }
     }
@@ -278,14 +295,16 @@ impl Contract {
         if cap.mode == "server" && !row.iter().any(|t| t == bind) {
             bad.push(format!("{name}/{os}/{tier}: 命令行里没有逐字的 {bind}"));
         }
-        for (i, t) in row.iter().enumerate() {
+        let declared_cors_origin = cap.cors.as_ref().and_then(|cors| cors.value.as_deref());
+        for t in row {
             if t.contains('{') && !is_placeholder(t) {
                 bad.push(format!(
                     "{name}/{os}/{tier}: {t:?} 不是完整的占位符（外壳只替换整段 {{name}}）"
                 ));
             }
-            let is_cors_origin = i > 0 && cors_flags.iter().any(|flag| flag == &row[i - 1]);
-            if t.contains("0.0.0.0") || (t.contains("localhost:") && !is_cors_origin) {
+            if t.contains("0.0.0.0")
+                || (t.contains("localhost:") && declared_cors_origin != Some(t.as_str()))
+            {
                 bad.push(format!("{name}/{os}/{tier}: {t:?} 不是回环地址写法"));
             }
         }
@@ -305,9 +324,7 @@ impl Contract {
                 ));
             }
             if let Some(hit) = row.iter().find(|t| cors_flags.iter().any(|f| f == *t)) {
-                bad.push(format!(
-                    "{name}/{os}/{tier}: 没这条旗标的引擎却带了 {hit}"
-                ));
+                bad.push(format!("{name}/{os}/{tier}: 没这条旗标的引擎却带了 {hit}"));
             }
         }
     }
@@ -338,9 +355,9 @@ pub fn host_platform_key() -> Result<&'static str, CoreError> {
 
 /// `<data>/runtime/...` → 真实的绝对路径；任何一段是 `.`/`..`/空都拒绝。
 pub fn expand_dir(template: &str, data_root: &Path) -> Result<PathBuf, CoreError> {
-    let rest = template.strip_prefix("<data>/").ok_or_else(|| {
-        CoreError::Contract(format!("目录模板 {template:?} 不以 <data>/ 开头"))
-    })?;
+    let rest = template
+        .strip_prefix("<data>/")
+        .ok_or_else(|| CoreError::Contract(format!("目录模板 {template:?} 不以 <data>/ 开头")))?;
     let mut out = data_root.to_path_buf();
     for part in rest.split('/') {
         if part.is_empty() || part == "." || part == ".." {
@@ -419,6 +436,30 @@ mod tests {
         let mut c = contract();
         c.capabilities.get_mut("字幕").unwrap().bind = Some("0.0.0.0".into());
         assert!(c.validate().iter().any(|m| m.contains("127.0.0.1")));
+    }
+
+    #[test]
+    fn only_the_declared_localhost_cors_origin_is_allowed() {
+        let mut c = contract();
+        let row = c
+            .capabilities
+            .get_mut("对话")
+            .unwrap()
+            .os
+            .get_mut("linux-x64")
+            .unwrap()
+            .argv_by_tier
+            .get_mut("16GB")
+            .unwrap();
+        let origin = row
+            .iter_mut()
+            .find(|token| token.as_str() == "http://localhost:1420")
+            .unwrap();
+        *origin = "http://localhost:1421".into();
+        assert!(c
+            .validate()
+            .iter()
+            .any(|problem| problem.contains("不是回环地址写法")));
     }
 
     #[test]

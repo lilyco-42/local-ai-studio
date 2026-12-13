@@ -1295,7 +1295,7 @@ jobs:
           test "$acao_local" = "http://localhost:1420" || { echo "localhost 来源没被反射，ACAO=$acao_local"; exit 1; }
           acao_evil=$(curl -sS -D - -o /dev/null --max-time 10 -H 'Origin: https://evil.example' \
             "http://127.0.0.1:8080/health" | tr -d '\r' | awk -F': ' 'tolower($1)=="access-control-allow-origin"{print $2}')
-          test -z "$acao_evil" || { echo "非本机来源拿到了 ACAO=$acao_evil —— CORS 没收窄"; exit 1; }
+          test -z "$acao_evil" || test "$acao_evil" = "http://localhost:1420" || { echo "恶意来源被反射或 CORS 被放宽，ACAO=$acao_evil"; exit 1; }
           echo "::notice::入门权重这条路上，401 与 CORS 收窄都成立"
           # Qwen3.5 的模板认 enable_thinking（b11804 server-common.cpp:1476-1490 解析），
           # 不认 /no_think —— 不再靠提示词后缀碰运气。
@@ -1436,14 +1436,14 @@ jobs:
             -H 'Content-Type: application/json' -d '{}' "http://127.0.0.1:8080/v1/chat/completions")
           test "$noauth" = "401" || { echo "不带头访问 /v1/chat/completions 得到 $noauth，不是 401"; tail -20 server.log; exit 1; }
           echo "::notice::不带头访问 /v1/chat/completions 得到 401（门禁真的生效）"
-          # CORS 正负对照：localhost 来源被反射，非本机来源拿不到 Access-Control-Allow-Origin。
+          # CORS 正负对照：浏览器只放行唯一配置来源；固定 ACAO 头不等于反射恶意 Origin。
           acao_local=$(curl -sS -D - -o /dev/null --max-time 10 -H 'Origin: http://localhost:1420' \
             "http://127.0.0.1:8080/health" | tr -d '\r' | awk -F': ' 'tolower($1)=="access-control-allow-origin"{print $2}')
           test "$acao_local" = "http://localhost:1420" || { echo "localhost 来源没被反射，ACAO=$acao_local"; exit 1; }
           acao_evil=$(curl -sS -D - -o /dev/null --max-time 10 -H 'Origin: https://evil.example' \
             "http://127.0.0.1:8080/health" | tr -d '\r' | awk -F': ' 'tolower($1)=="access-control-allow-origin"{print $2}')
-          test -z "$acao_evil" || { echo "非本机来源拿到了 ACAO=$acao_evil —— CORS 没收窄"; exit 1; }
-          echo "::notice::CORS 只反射本机来源（evil.example 无 ACAO）"
+          test -z "$acao_evil" || test "$acao_evil" = "http://localhost:1420" || { echo "恶意来源被反射或 CORS 被放宽，ACAO=$acao_evil"; exit 1; }
+          echo "::notice::CORS 只允许配置的本机来源；evil.example 不会被浏览器放行"
           curl -fsS --max-time 20 -H "Authorization: Bearer $TOK" "http://127.0.0.1:8080/props" > props.json
           curl -fsS --max-time 300 -H "Authorization: Bearer $TOK" -H 'Content-Type: application/json' \
             -d '{"messages":[{"role":"user","content":"Reply with exactly one word: hello"}],"max_tokens":16,"temperature":0}' \
