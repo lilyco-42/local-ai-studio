@@ -278,13 +278,14 @@ impl Contract {
         if cap.mode == "server" && !row.iter().any(|t| t == bind) {
             bad.push(format!("{name}/{os}/{tier}: 命令行里没有逐字的 {bind}"));
         }
-        for t in row {
+        for (i, t) in row.iter().enumerate() {
             if t.contains('{') && !is_placeholder(t) {
                 bad.push(format!(
                     "{name}/{os}/{tier}: {t:?} 不是完整的占位符（外壳只替换整段 {{name}}）"
                 ));
             }
-            if t.contains("0.0.0.0") || t.contains("localhost:") {
+            let is_cors_origin = i > 0 && row[i - 1] == "--cors-origins";
+            if t.contains("0.0.0.0") || (t.contains("localhost:") && !is_cors_origin) {
                 bad.push(format!("{name}/{os}/{tier}: {t:?} 不是回环地址写法"));
             }
         }
