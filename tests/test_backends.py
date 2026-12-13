@@ -86,6 +86,7 @@ class TestClassifier(unittest.TestCase):
          "opencl-adreno", None),
         ("llama-b11727-bin-linux-arm64-snapdragon.tar.gz", "b11727", "linux-arm64",
          "qnn-snapdragon", None),
+        ("llama-b13171-bin-ubuntu-zdnn-s390x.tar.gz", "b13171", "linux-s390x", "zdnn", None),
         ("whisper-blas-bin-Win32.zip", "b5454", "win-x86", "blas", None),
         ("llama-b11727-bin-macos-arm64.tar.gz", "b11727", "macos-arm64", "unknown_from_name", None),
         ("llama-b11727-ui.tar.gz", "b11727", None, None, None),

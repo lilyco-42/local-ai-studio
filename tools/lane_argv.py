@@ -232,7 +232,7 @@ def selftest() -> int:
     llama_ok = ('TOK=$(python3 -c "import secrets;print(secrets.token_hex(16))")\n'
                 'SRV=$(find w -type f -name llama-server | head -1)\n'
                 '"$SRV" -m model.gguf --host 127.0.0.1 --port 9009 '
-                '--cors-origins localhost --api-key "$TOK" > srv.log 2>&1 &\n'
+                '--cors-origins http://localhost:1420 --api-key "$TOK" > srv.log 2>&1 &\n'
                 'noauth=$(curl -sS -o /dev/null -w "%{http_code}" http://127.0.0.1:9009/props)\n'
                 'test "$noauth" = "401" || exit 1\n'
                 "curl -sS -D - -o /dev/null -H 'Origin: http://localhost:1420' "
@@ -246,9 +246,9 @@ def selftest() -> int:
         ("钥匙是占位符", llama_ok.replace('"$TOK"', "{token}")),
         ("钥匙变量没赋值", llama_ok.replace(
             'TOK=$(python3 -c "import secrets;print(secrets.token_hex(16))")\n', "")),
-        ("没带 --cors-origins", llama_ok.replace("--cors-origins localhost ", "")),
-        ("CORS 还是 *", llama_ok.replace("--cors-origins localhost", "--cors-origins *")),
-        ("CORS 给了变量", llama_ok.replace("--cors-origins localhost", "--cors-origins $ORIGIN")),
+        ("没带 --cors-origins", llama_ok.replace("--cors-origins http://localhost:1420 ", "")),
+        ("CORS 还是 *", llama_ok.replace("--cors-origins http://localhost:1420", "--cors-origins *")),
+        ("CORS 给了变量", llama_ok.replace("--cors-origins http://localhost:1420", "--cors-origins $ORIGIN")),
         ("没有 401 对照", llama_ok.replace('test "$noauth" = "401" || exit 1\n', "")),
         ("CORS 只有一个来源", llama_ok.replace("https://evil.example", "http://localhost:1420")),
     ]:

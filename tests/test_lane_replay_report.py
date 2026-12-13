@@ -1,6 +1,6 @@
 """车道分段的**计数**必须是算出来的，不能只活在散文里。
 
-起因：`docs/requirements.md` 那段"12 段 heredoc / 6 段断言段 / 5 段预跑 / 27 条用例"四个数字
+起因：`docs/requirements.md` 那段"19 段 heredoc / 14 段断言段 / 7 段预跑 / 1025 条单测"四个数字
 都漂过，而且是一次改车道就全漂。漂的原因是它们从没被断言过 —— 这里把账立成断言，
 改车道的人必须同时改这里的数，否则这条就红。
 """
@@ -22,12 +22,11 @@ sys.path.insert(0, HERE)
 ASSERT_RX = re.compile(r"\bcheck\(|SystemExit|\bassert |sys\.exit\(")
 BLOCK_RX = re.compile(r"<<'PY'[^\n]*\n(.*?)\nPY", re.S)
 # 期望值不是估的：2026-10-20 按这两条正则数出来的（重数：本文件的 -v 输出那一行）
-EXPECTED_TOTAL = 20
-EXPECTED_ASSERT = 15
+EXPECTED_TOTAL = 19
+EXPECTED_ASSERT = 14
 EXPECTED_REPLAYED = {
     ("headless-inference", "llama-server"),
     ("image-proof", "常驻 sd-server"),
-    ("image-proof", "生成一张小图"),
     ("ocr-catalog", "digest"),
     ("ocr-proof", "编译 CLI"),
     ("ocr-proof", "认得出那个词"),

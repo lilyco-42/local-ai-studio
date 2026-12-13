@@ -158,7 +158,7 @@
      "--port",
      "{port}",
      "--cors-origins",
-     "localhost",
+     "http://localhost:1420",
      "--api-key",
      "{token}"
     ],
@@ -171,7 +171,7 @@
      "--port",
      "{port}",
      "--cors-origins",
-     "localhost",
+     "http://localhost:1420",
      "--api-key",
      "{token}"
     ],
@@ -184,7 +184,7 @@
      "--port",
      "{port}",
      "--cors-origins",
-     "localhost",
+     "http://localhost:1420",
      "--api-key",
      "{token}"
     ],
@@ -197,7 +197,7 @@
      "--port",
      "{port}",
      "--cors-origins",
-     "localhost",
+     "http://localhost:1420",
      "--api-key",
      "{token}"
     ],
@@ -210,7 +210,7 @@
      "--port",
      "{port}",
      "--cors-origins",
-     "localhost",
+     "http://localhost:1420",
      "--api-key",
      "{token}"
     ],
@@ -223,7 +223,7 @@
      "--port",
      "{port}",
      "--cors-origins",
-     "localhost",
+     "http://localhost:1420",
      "--api-key",
      "{token}"
     ],
@@ -236,7 +236,7 @@
      "--port",
      "{port}",
      "--cors-origins",
-     "localhost",
+     "http://localhost:1420",
      "--api-key",
      "{token}"
     ],
@@ -249,7 +249,7 @@
      "--port",
      "{port}",
      "--cors-origins",
-     "localhost",
+     "http://localhost:1420",
      "--api-key",
      "{token}"
     ],
@@ -262,7 +262,7 @@
      "--port",
      "{port}",
      "--cors-origins",
-     "localhost",
+     "http://localhost:1420",
      "--api-key",
      "{token}"
     ]
@@ -278,14 +278,14 @@
    "cors": {
     "argv": [
      "--cors-origins",
-     "localhost"
+     "http://localhost:1420"
     ],
     "cite": [
      "llama-cors-flag",
      "llama-cors-star",
      "llama-cors-warn"
     ],
-    "note": "默认 * 会让任意网页直接读本地端口；localhost 只反射本机来源"
+    "note": "默认 * 会让任意网页直接读本地端口；只允许桌面外壳来源 http://localhost:1420"
    },
    "engine": "llama",
    "engine_auth": {

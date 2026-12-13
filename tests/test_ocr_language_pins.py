@@ -14,6 +14,8 @@ import json
 import os
 import sys
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, ".."))
@@ -21,6 +23,22 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 import ocr_language_pins as P  # noqa: E402
 
 PINS = os.path.join(ROOT, "pins", "ocr-languages.json")
+
+
+class TestFetchAuth(unittest.TestCase):
+    def test_github_api_uses_available_workflow_token(self) -> None:
+        result = SimpleNamespace(returncode=0, stdout=b"{}", stderr=b"")
+        with patch.dict(os.environ, {"GITHUB_TOKEN": "test-token"}), \
+             patch.object(P.subprocess, "run", return_value=result) as run:
+            self.assertEqual(P.fetch("https://api.github.com/repos/example/project"), b"{}")
+        self.assertIn("Authorization: Bearer test-token", run.call_args.args[0])
+
+    def test_non_api_sources_do_not_receive_github_token(self) -> None:
+        result = SimpleNamespace(returncode=0, stdout=b"ok", stderr=b"")
+        with patch.dict(os.environ, {"GITHUB_TOKEN": "test-token"}), \
+             patch.object(P.subprocess, "run", return_value=result) as run:
+            self.assertEqual(P.fetch("https://raw.githubusercontent.com/example/project/main/a"), b"ok")
+        self.assertFalse(any("Authorization:" in arg for arg in run.call_args.args[0]))
 
 
 def sources():

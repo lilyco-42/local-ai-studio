@@ -1,17 +1,8 @@
-"""tools/png_proof.py 的判据测试。
+"""Tests for the shared PNG proof parser.
 
-产物侧有两条真路：CLI 直接写文件，常驻服务把图塞在 result.images[0].b64_json。
-两边都用同一个判据，所以这里既测解析器（用 **Pillow 写的真 PNG**，不是本仓库任何
-代码拼的字节 —— 块序、CRC、tEXt 写法都由别人负责），也测判据本身
-（在解析出来的字段上做最小改动，红必须红在对应那一句）。
-
-最后一类是"与 CLI 车道那段内联判据的判定一致"：同一段字节，两处判据必须同生同死。
-判据抽成工具之后最怕的就是两份悄悄分家。
-
-PNG 语料的来历：`png_*.png` 由本机 Pillow 12.3.0 写出（不是本仓库任何代码拼的字节），
-像素是随机噪声 —— 为的是让文件真的超过 1 KiB，好让"体积下限"这条判据在真产物形状上被测；
-`tEXt` 里那条 `parameters` 文本的**写法**照 sd.cpp `examples/common/common.cpp:3239/3269`
-（`Steps: N, ` 与 `Size: WxH, `）摆，但它是 Pillow 写的，不等于 sd.cpp 产物。
+The committed Pillow fixture exercises tEXt. Synthetic fixtures exercise both
+uncompressed and compressed iTXt, matching the chunks emitted by current
+stable-diffusion.cpp builds. The same parser is used by CLI and server lanes.
 """
 import base64
 import json
@@ -19,11 +10,11 @@ import os
 import struct
 import sys
 import unittest
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "tools"))
-import lane_replay  # noqa: E402
 import png_proof  # noqa: E402
 
 FX = os.path.join(HERE, "fixtures")
@@ -45,7 +36,15 @@ def synth(w: int, h: int, params: str | None, *, text_chunk: str = "tEXt") -> by
     ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
     out = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr)
     if params is not None:
-        out += chunk(text_chunk.encode(), b"parameters\x00" + params.encode("utf-8"))
+        encoded = params.encode("utf-8")
+        if text_chunk == "iTXt":
+            body = b"parameters\x00\x00\x00en\x00\x00" + encoded
+        elif text_chunk == "iTXt-compressed":
+            body = b"parameters\x00\x01\x00en\x00\x00" + zlib.compress(encoded)
+            text_chunk = "iTXt"
+        else:
+            body = b"parameters\x00" + encoded
+        out += chunk(text_chunk.encode(), body)
     return out + chunk(b"IDAT", b"\x00" * 1400) + chunk(b"IEND", b"")
 
 
@@ -73,6 +72,19 @@ class TestRealProducerFile(unittest.TestCase):
         self.assertIn("Size: 64x64", info["params"])
 
 
+class TestInternationalTextChunks(unittest.TestCase):
+    def test_uncompressed_itxt_parameters_are_parsed(self) -> None:
+        info, problems = png_proof.parse_png(synth(64, 64, GOOD_TEXT, text_chunk="iTXt"))
+        self.assertEqual(problems, [])
+        self.assertEqual(info["params"], GOOD_TEXT)
+        self.assertEqual(png_proof.judge(info, problems, steps=3, size=(64, 64)), [])
+
+    def test_compressed_itxt_parameters_are_parsed(self) -> None:
+        info, problems = png_proof.parse_png(synth(64, 64, GOOD_TEXT, text_chunk="iTXt-compressed"))
+        self.assertEqual(problems, [])
+        self.assertEqual(info["params"], GOOD_TEXT)
+
+
 class TestJudgeRedsInRightPlace(unittest.TestCase):
     def mutated(self, replace: str, with_: str):
         info, problems = png_proof.parse_png(read(GOOD_PNG))
@@ -97,13 +109,13 @@ class TestJudgeRedsInRightPlace(unittest.TestCase):
         info, problems = png_proof.parse_png(read(TINY_PNG))
         bad = png_proof.judge(info, problems, steps=None, size=None, min_bytes=20000)
         self.assertTrue(any("小于下限" in x for x in bad), bad)
-        self.assertIn("tEXt/parameters", " ".join(bad))     # 8x8 纯色图确实没嵌元数据
+        self.assertIn("tEXt/iTXt", " ".join(bad))     # 8x8 纯色图确实没嵌元数据
 
     def test_no_metadata_file_is_named_as_such(self) -> None:
         info, problems = png_proof.parse_png(read(NO_META_PNG))
         bad = png_proof.judge(info, problems, steps=3, size=(64, 64))
         self.assertEqual(len(bad), 1, bad)
-        self.assertIn("tEXt/parameters", bad[0])
+        self.assertIn("tEXt/iTXt", bad[0])
 
 
 class TestBadBytes(unittest.TestCase):
@@ -120,7 +132,7 @@ class TestBadBytes(unittest.TestCase):
         self.assertIn("第一个块不是 IHDR", " ".join(problems))
 
     def test_ztxt_is_not_mistaken_for_plain_text(self) -> None:
-        """sd.cpp 这条路只写 tEXt；遇到 zTXt 不能把 deflate 原始字节当参数文本去比。"""
+        """zTXt has a distinct compressed payload and is not treated as plain text."""
         info, _ = png_proof.parse_png(synth(64, 64, GOOD_TEXT, text_chunk="zTXt"))
         self.assertEqual(info["texts"], {})
         self.assertIsNone(info["params"])
@@ -191,6 +203,13 @@ class TestMainEndToEnd(unittest.TestCase):
     def test_good_file_returns_zero(self) -> None:
         self.assertEqual(png_proof.main(["--png", GOOD_PNG, "--steps", "3", "--size", "64x64"]), 0)
 
+    def test_itxt_file_returns_zero(self) -> None:
+        path = os.path.join(FX, "_tmp_itxt.png")
+        with open(path, "wb") as fh:
+            fh.write(synth(256, 256, "prompt\nSteps: 3, Size: 256x256", text_chunk="iTXt"))
+        self.addCleanup(os.unlink, path)
+        self.assertEqual(png_proof.main(["--png", path, "--steps", "3", "--size", "256x256"]), 0)
+
     def test_mutated_expectation_returns_one(self) -> None:
         self.assertEqual(png_proof.main(["--png", GOOD_PNG, "--steps", "9", "--size", "64x64"]), 1)
 
@@ -201,33 +220,3 @@ class TestMainEndToEnd(unittest.TestCase):
     def test_both_sources_are_mutually_exclusive(self) -> None:
         with self.assertRaises(SystemExit):
             png_proof.main(["--png", GOOD_PNG, "--b64-from", GOOD_PNG])
-
-
-class TestParityWithCliLane(unittest.TestCase):
-    """同一段字节，工具与 image-proof 里那段内联判据必须给同一个结论。"""
-    JOB, NEEDLE = "image-proof", "生成一张小图"
-    CASES = [("合法产物", synth(256, 256, "p\nSteps: 3, Size: 256x256")),
-             ("Steps 没吃进去", synth(256, 256, "p\nSteps: 20, Size: 256x256")),
-             ("元数据尺寸与画布不符", synth(256, 256, "p\nSteps: 3, Size: 512x512")),
-             ("画布不是请求的尺寸", synth(128, 128, "p\nSteps: 3, Size: 128x128")),
-             ("没有元数据", synth(256, 256, None)),
-             ("根本不是 PNG", b"GIF89a" + b"\x00" * 1500)]
-
-    def test_verdicts_agree_case_by_case(self) -> None:
-        code = lane_replay.block(self.JOB, lane_replay.find_index(self.JOB, self.NEEDLE))
-        agree = 0
-        for label, png in self.CASES:
-            rc, _ = lane_replay.run(code, {"out.png": png, "gen.log": "no params here\n"})
-            info, problems = png_proof.parse_png(png)
-            tool_bad = png_proof.judge(info, problems, steps=3, size=(256, 256))
-            self.assertEqual((rc == 0), (not tool_bad), f"{label}：两处判据分家了（车道 rc={rc}）")
-            agree += 1
-        self.assertEqual(agree, len(self.CASES))
-        # 至少一条是过的、至少一条是红的，否则"一致"可能是两边都永远失败
-        rcs = [lane_replay.run(code, {"out.png": p, "gen.log": "x\n"})[0] for _, p in self.CASES]
-        self.assertIn(0, rcs)
-        self.assertIn(1, rcs)
-
-
-if __name__ == "__main__":
-    unittest.main()

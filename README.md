@@ -64,9 +64,9 @@ gguf-parser-go、hf CLI，全部 MIT/Apache 且实测带活动度与产物表）
   `needs.X.outputs.Y` 也按 **job 自己的文本**查三件事：X 这个 job 存在、本 job 真 `needs` 它、
   X 真导出 Y —— 引用没导出的输出在 Actions 里拿到的是空字符串而不是报错，而"扫整份文件"那一版
   会让任何带 `needs:` 的 job 为别人的引用背锅（见 `docs/requirements.md` 验收第 5 条）。
-  车道分段与预跑的**计数**由 `tests/test_lane_replay_report.py` 钉住：六条 workflow 共 20 段 `<<'PY'`
+  车道分段与预跑的**计数**由 `tests/test_lane_replay_report.py` 钉住：六条 workflow 共 19 段 `<<'PY'`
   （`installer.yml` 与 `upstream-follow.yml` 没有 heredoc）、
-  其中 15 段含判据（认 `check(`/`SystemExit`/`assert`/`sys.exit(`）、本地预跑引用 8 个
+  其中 14 段含判据（认 `check(`/`SystemExit`/`assert`/`sys.exit(`）、本地预跑引用 7 个
   (job, 步骤名) 组合 —— 重数：`python -W error::ResourceWarning -m unittest tests.test_lane_replay_report -v`。
   这几个数以前只活在文档里，漂过三次，所以现在是断言不是散文。
   还会把车道 env 里每条 64 位十六进制的值（**按值形状认，不按键名**，否则 OCR 车道的
@@ -231,7 +231,7 @@ gguf-parser-go、hf CLI，全部 MIT/Apache 且实测带活动度与产物表）
   验收第 10 条（外壳持有唯一监听口、自己发 token、UI 永不直连引擎端口）能不能成立，取决于引擎
   自己支持什么开关，这是事实不是设计选择。量清楚的四件事：`llama-server` **有** `--api-key`
   （`common/arg.cpp:3533`）且 `/health` 明写不查钥匙（`server.cpp:280`），CORS 默认 `*`
-  （`common.h:656`）但可以 `--cors-origins localhost` 只反射本机来源（`server-http.cpp:75`）；
+  （`common.h:656`）但可以 `--cors-origins http://localhost:1420` 只允许桌面外壳来源（`server-http.cpp:75`）；
   `whisper-server` 只有
   `--host/--port`（`:251/252`），整份文件查不到 `--api-key`/`api_key`；`sd-server` 只有
   `--listen-ip/--listen-port`（`runtime.cpp:193/198`）；`oar` 根本没有服务形态，而且必须带子命令
@@ -261,8 +261,8 @@ gguf-parser-go、hf CLI，全部 MIT/Apache 且实测带活动度与产物表）
   `--host`/`--listen-ip` 有没有逐字给 `127.0.0.1`（`$ADDR` 与"靠上游默认"都不算）、表里说上游查不到的
   旗标有没有混进来、`omit`/子命令对不对。只吃 shell 那一层（注释与 heredoc 正文先滤掉）。
   **验收第 10 条第①句在车道里是两截**：llama 那行必须真带 `--api-key`（变量必须在同一步被赋成
-  非空，`"{token}"` 原样传进去算不合格）与 `--cors-origins localhost`；同一段还必须有
-  **无钥匙访问 `/props` 得 401** 的断言和**两个不同 Origin**（本机被反射 / 非本机拿不到 ACAO）
+  非空，`"{token}"` 原样传进去算不合格）与 `--cors-origins http://localhost:1420`；同一段还必须有
+  **无钥匙 POST `/v1/chat/completions` 得 401** 的断言和**两个不同 Origin**（本机被反射 / 非本机拿不到 ACAO）
   的对照 —— 旗标传对了不等于门禁生效。
   实测四项能力都认出来（对话两段：无头 + 入门档）、问题 0 条；15 种 workflow 文本变异全被报（含丢钥匙、占位符、变量未赋值、
   丢 CORS、401 被改成 200、只剩一个来源），正向对照是"0 问题必须建立在

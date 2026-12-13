@@ -115,7 +115,7 @@ Apple Silicon Mac、x64/ARM64 Windows、x64 Linux；引擎以 llama.cpp（GGUF�
    `test_toolbelt_pins.py` 工具带钉表 14、`test_starter_pin.py` 入门档 pin 与车道覆盖 18、
    `test_catalog_snapshot.py` 目录快照与侧表 16、`test_citation_check.py` 出处闸门 22、
    `test_strength_derivation.py` 强度级从 pin 字段推导 19、
-   `test_ocr_build_surface.py` OCR 依赖面 15、`test_ocr_language_pins.py` OCR 语言轴 31、
+   `test_ocr_build_surface.py` OCR 依赖面 15、`test_ocr_language_pins.py` OCR 语言轴 33、
    `test_ocr_language_lane.py` 语言车道 9、`test_ocr_pins_augment.py` pin 增量写回 11、
    `test_file_index.py` 下载层五种状态与首启队列 35、
    `test_download_plan.py` 下载计划（重算逐键相等 + 源顺序/出处 + 生成器拒猜 + 镜像与 release 兜底 +
@@ -132,7 +132,7 @@ Apple Silicon Mac、x64/ARM64 Windows、x64 Linux；引擎以 llama.cpp（GGUF�
    `test_establish_verify.py` 字节复核 16、`test_shell_vars.py` shell 变量判据 14、
    `test_bash_gate.py` `bash -n` 一好一坏双对照 9、
    `test_r2_manifest.py` 镜像清单 6、`test_lane_assertions.py` + `test_image_proof_block.py`
-   车道判据 38 + 6 = 44、`test_png_proof.py` PNG 判据 25、`test_srt_proof.py` SRT 判据 20、
+   车道判据 38 + 2 = 40、`test_png_proof.py` PNG 判据 27、`test_srt_proof.py` SRT 判据 20、
    `test_wd_ipc_probe.py` WebDriver 真驱动窗口（会话请求 / status 与 data_root 判据 / UI 渲染证据 /
    车道文本与已知坏对照 / `installed=false` 与"运行组件未安装"状态条 / 硬件条与入门档卡片的
    真渲染字段 / 中心服务器默认关闭与命令预览 /
@@ -169,7 +169,7 @@ Apple Silicon Mac、x64/ARM64 Windows、x64 Linux；引擎以 llama.cpp（GGUF�
    `llama-server`，走带 `--api-key` 的 `/v1/chat/completions` 要求 `tokens_predicted > 0` 且文本非空。
    注意 0.6B 这个尺寸在 Qwen3.5 里不存在（官方最小 0.8B），表里保留 `requested/resolved` 两档，不悄悄改名。
    **2026-10-22 真跑通过**（run 39773338208，job 119806042048）：pin/live 对表一致，503 MiB 从 hf-mirror
-   落地并复算 sha256，`/props` 401 与两条 Origin 的 CORS 负向对照成立，`enable_thinking:false` 下
+   落地并复算 sha256，`/v1/chat/completions` 无钥匙 401 与两条 Origin 的 CORS 负向对照成立，`enable_thinking:false` 下
    `content = '<think>\n\n</think>\n\nHello'`、`tokens_predicted > 0`。
 3. 目录可达性探针（`catalog_probe.py`）三条判据全过：泛词有结果、正向对照命中精确仓库、负向对照 0 条。
 4. **车道覆盖度**：四项能力**都有执行车道了** —— 对话（`headless-inference` 抓 tokens/s）、
@@ -279,11 +279,11 @@ Apple Silicon Mac、x64/ARM64 Windows、x64 Linux；引擎以 llama.cpp（GGUF�
    `--cors-origins` 收窄到应用来源；② whisper / sd **没有 key 可给**，只能按需起、用完停，或由外壳反代
    （外壳持有唯一端口并自己发 token）；③ UI 永不直连引擎端口。
    这一条现在有**源码级**与**表级**两层证据：`pins/launch-plan.json` 的每一行都写出了旗标
-   （llama 那行是 `--cors-origins localhost --api-key {token}`），`pins/shell-contract.json`
+   （llama 那行是 `--cors-origins http://localhost:1420 --api-key {token}`），`pins/launch-plan.json`
    把"谁有钥匙、没钥匙的引擎怎么活"钉成合同，`engine-live` 车道也加了运行时探针
-   （无钥匙请求 `/props` 必须 401；`Origin: http://localhost:1420` 必须被反射；`https://evil.example`
+   （无钥匙 POST `/v1/chat/completions` 必须 401；`Origin: http://localhost:1420` 必须被反射；`https://evil.example`
    必须没有 ACAO）。但**外壳本身还没写**，所以 UI 那一半 `ui_checked=false`；这些探针 2026-10-21
-   真跑了：不带头访问 `/props` 得 401、本机 Origin 被反射、`evil.example` 无 ACAO
+   真跑了：不带头 POST `/v1/chat/completions` 得 401、本机 Origin 被反射、`evil.example` 无 ACAO
    （engine-live run 39633380193 的 `headless-inference`）—— 写了不等于验了，这次是验了。
 11. **每条 `file:line` 出处本身要能被查**：`pins/citations.json` 82 条声明（其中 1 条是 `absent`
     型缺席断言：runner 镜像 readme 里没有 `webkit2gtk`），每条记
@@ -558,7 +558,7 @@ Apple Silicon Mac、x64/ARM64 Windows、x64 Linux；引擎以 llama.cpp（GGUF�
 
     | 能力 | 起法 | 引擎自己有没有鉴权 | 上游出处 |
     |---|---|---|---|
-    | 对话 | `llama-server -m … --host 127.0.0.1 --port … --cors-origins localhost --api-key …` | **有** `--api-key`；CORS 可收窄 | `common/arg.cpp:3533`；`--cors-origins` = `common/arg.cpp:3372`、默认 `*` = `common/common.h:656`、`localhost` 只反射本机来源 = `tools/server/server-http.cpp:336-345`（`origin_is_localhost` 在 `:75`）；`/health` 那行明写 "public endpoint (no API key check)"（`tools/server/server.cpp:280`），所以带着钥匙也能探活 |
+    | 对话 | `llama-server -m … --host 127.0.0.1 --port … --cors-origins http://localhost:1420 --api-key …` | **有** `--api-key`；CORS 可收窄 | `common/arg.cpp:3533`；`--cors-origins` = `common/arg.cpp:3372`、默认 `*` = `common/common.h:656`、`http://localhost:1420` 只反射桌面外壳来源 = `tools/server/server-http.cpp:336-345`（`origin_is_localhost` 在 `:75`）；`/health` 那行明写 "public endpoint (no API key check)"（`tools/server/server.cpp:280`），所以带着钥匙也能探活 |
     | 字幕 | `whisper-server -m … --host 127.0.0.1 --port …` | **没有**（整份 server.cpp 里 `--api-key` 与 `api_key` 都查不到） | `examples/server/server.cpp:251/252`；默认就绑 127.0.0.1（`:59`） |
     | 生图 | `sd-server --diffusion-model … --clip_l … --t5xxl … --vae … --listen-ip 127.0.0.1 --listen-port …` | **没有** | `examples/server/runtime.cpp:193/198`；四份额外权重的旗标逐个在 `examples/common/common.cpp:407/411/421/471` 查到 |
     | 文字识别 | `oar ocr --det … --rec … --dict … --device … --format json --output <目录> <图片…>` | 没有服务形态，一次任务一个进程 | `oar-ocr-cli/src/args.rs:10/49/59/84/90`（这份文件里没有 `--port/--listen/--api-key`） |
@@ -688,7 +688,7 @@ Apple Silicon Mac、x64/ARM64 Windows、x64 Linux；引擎以 llama.cpp（GGUF�
     "没写所以靠上游默认"三种都算不合格（验收第 10 条讲的是我们传了什么，不是引擎默认什么）；
     ③ 表里声明"上游查不到"的旗标不许出现在车道里；④ `omit`（OCR 的 `--size`）与子命令 `oar ocr` 同样各查一遍；
     ⑤ 表里说引擎有钥匙的（llama），车道那行必须真带 `--api-key`：变量必须在同一步被赋成非空值，
-    `"{token}"` 原样传进去算不合格；⑥ CORS 也不能只写在表里：必须带 `--cors-origins localhost`，
+    `"{token}"` 原样传进去算不合格；⑥ CORS 也不能只写在表里：必须带 `--cors-origins http://localhost:1420`，
     同一段还要有**无钥匙访问得 401** 的断言和**两个不同 Origin**（本机被反射 / 非本机无 ACAO）——
     只带旗标、不做运行时对照，证明不了门禁真的生效。
     判据只吃 shell 那一层：`#` 注释与 heredoc 正文都先滤掉（本仓库真出过一次"判据钉着注释"的事故），
@@ -1130,7 +1130,7 @@ Apple Silicon Mac、x64/ARM64 Windows、x64 Linux；引擎以 llama.cpp（GGUF�
 段数打 0 就意味着闸门什么都没查），
 其中 **15 段含判据**（认 `check(` / `SystemExit` / `assert` / `sys.exit(` —— 最后这个是这轮补的：
 `ocr-proof` 那段工具链版本闸就是靠 `sys.exit("工具链低于…")` 红的，只找前三个会漏），
-5 段是取数与打印。被本地预跑引用到的是 **8 个 (job, 步骤名) 组合**：
+5 段是取数与打印。被本地预跑引用到的是 **7 个 (job, 步骤名) 组合**：
 `headless-inference 起常驻 llama-server`、`ocr-proof 认得出那个词`、`ocr-proof 编译 CLI`、
 `ocr-catalog digest`、`toolbelt-pins --json`、`subtitle-proof 常驻 whisper-server`、
 `image-proof 常驻 sd-server`、`image-proof 生成一张小图`；这两份测试文件合起来 **44 条用例**

@@ -195,7 +195,7 @@ class TestArtifact(unittest.TestCase):
         self.assertEqual(caps["对话"]["auth"]["token_bytes"], 32)
         self.assertIs(caps["对话"]["auth"]["persisted"], False)
         self.assertEqual(caps["对话"]["cors"],
-                         {"flag": "--cors-origins", "value": "localhost",
+                         {"flag": "--cors-origins", "value": "http://localhost:1420",
                           "upstream_default": "*"})
         for cap in ("字幕", "文字识别", "生图"):
             self.assertEqual(caps[cap]["auth"]["mode"], "none", cap)

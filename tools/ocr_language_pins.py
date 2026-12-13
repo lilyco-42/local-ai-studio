@@ -65,8 +65,17 @@ ENTRY = re.compile(r'Entry \{ name: "([^"]+)", sha256: "([0-9a-f]{64})", size: (
 def fetch(url: str, timeout: int = 90) -> bytes:
     """curl 而不是 urllib：这台机器上两者的代理行为不一样，而 `--fail` 让"取不到"是退出码，
     不是 200 + 一张错误页。"""
-    p = subprocess.run(["curl", "-sSL", "--fail", "--max-time", str(timeout),
-                        "-A", "ocr-language-pins", url], capture_output=True)
+    command = ["curl", "-sSL", "--fail", "--max-time", str(timeout),
+               "-A", "ocr-language-pins"]
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    if url.startswith("https://api.github.com/"):
+        command.extend(["--http1.1", "--retry", "5", "--retry-all-errors",
+                        "--retry-delay", "1"])
+        if token:
+            command.extend(["-H", f"Authorization: Bearer {token}",
+                            "-H", "Accept: application/vnd.github+json"])
+    command.append(url)
+    p = subprocess.run(command, capture_output=True)
     if p.returncode != 0:
         raise SystemExit(f"取不到 {url}：curl 退出码 {p.returncode}，{p.stderr[:140]!r}")
     return p.stdout
