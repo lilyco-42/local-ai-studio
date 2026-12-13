@@ -98,7 +98,7 @@ Apple Silicon Mac、x64/ARM64 Windows、x64 Linux；引擎以 llama.cpp（GGUF�
 
 ## 验收标准（在当前唯一可用验证手段 = GitHub Actions 下）
 
-1. `ci.yml`：1027 个单测绿（重数：`python -W error::ResourceWarning -m unittest discover -s tests
+1. `ci.yml`：1025 个单测绿（重数：`python -W error::ResourceWarning -m unittest discover -s tests
    -p "test_*.py"`；按文件数就 `python -m unittest tests.<模块名>`。2026-10-20 实测逐文件：
    `test_yaml_gate.py` 闸门自己（含 workflow 文件清单与磁盘覆盖对照）17、`test_lane_argv.py` 车道 ↔ 启动表一致（含 15 个 workflow 文本变异）10、
    `test_sideload.py` sideload 按内容认领（6 条源码变异体 + 三个真上游文件）22、
@@ -132,7 +132,7 @@ Apple Silicon Mac、x64/ARM64 Windows、x64 Linux；引擎以 llama.cpp（GGUF�
    `test_establish_verify.py` 字节复核 16、`test_shell_vars.py` shell 变量判据 14、
    `test_bash_gate.py` `bash -n` 一好一坏双对照 9、
    `test_r2_manifest.py` 镜像清单 6、`test_lane_assertions.py` + `test_image_proof_block.py`
-   车道判据 38 + 6 = 44、`test_png_proof.py` PNG 判据 25、`test_srt_proof.py` SRT 判据 20、
+   车道判据 38 + 2 = 40、`test_png_proof.py` PNG 判据 27、`test_srt_proof.py` SRT 判据 20、
    `test_wd_ipc_probe.py` WebDriver 真驱动窗口（会话请求 / status 与 data_root 判据 / UI 渲染证据 /
    车道文本与已知坏对照 / `installed=false` 与"运行组件未安装"状态条 / 硬件条与入门档卡片的
    真渲染字段 / 中心服务器默认关闭与命令预览 /
@@ -169,7 +169,7 @@ Apple Silicon Mac、x64/ARM64 Windows、x64 Linux；引擎以 llama.cpp（GGUF�
    `llama-server`，走带 `--api-key` 的 `/v1/chat/completions` 要求 `tokens_predicted > 0` 且文本非空。
    注意 0.6B 这个尺寸在 Qwen3.5 里不存在（官方最小 0.8B），表里保留 `requested/resolved` 两档，不悄悄改名。
    **2026-10-22 真跑通过**（run 39773338208，job 119806042048）：pin/live 对表一致，503 MiB 从 hf-mirror
-   落地并复算 sha256，`/props` 401 与两条 Origin 的 CORS 负向对照成立，`enable_thinking:false` 下
+   落地并复算 sha256，`/v1/chat/completions` 无钥匙 401 与两条 Origin 的 CORS 负向对照成立，`enable_thinking:false` 下
    `content = '<think>\n\n</think>\n\nHello'`、`tokens_predicted > 0`。
 3. 目录可达性探针（`catalog_probe.py`）三条判据全过：泛词有结果、正向对照命中精确仓库、负向对照 0 条。
 4. **车道覆盖度**：四项能力**都有执行车道了** —— 对话（`headless-inference` 抓 tokens/s）、
@@ -281,9 +281,9 @@ Apple Silicon Mac、x64/ARM64 Windows、x64 Linux；引擎以 llama.cpp（GGUF�
    这一条现在有**源码级**与**表级**两层证据：`pins/launch-plan.json` 的每一行都写出了旗标
    （llama 那行是 `--cors-origins http://localhost:1420 --api-key {token}`），`pins/launch-plan.json`
    把"谁有钥匙、没钥匙的引擎怎么活"钉成合同，`engine-live` 车道也加了运行时探针
-   （无钥匙请求 `/props` 必须 401；`Origin: http://localhost:1420` 必须被反射；`https://evil.example`
+   （无钥匙 POST `/v1/chat/completions` 必须 401；`Origin: http://localhost:1420` 必须被反射；`https://evil.example`
    必须没有 ACAO）。但**外壳本身还没写**，所以 UI 那一半 `ui_checked=false`；这些探针 2026-10-21
-   真跑了：不带头访问 `/props` 得 401、本机 Origin 被反射、`evil.example` 无 ACAO
+   真跑了：不带头 POST `/v1/chat/completions` 得 401、本机 Origin 被反射、`evil.example` 无 ACAO
    （engine-live run 39633380193 的 `headless-inference`）—— 写了不等于验了，这次是验了。
 11. **每条 `file:line` 出处本身要能被查**：`pins/citations.json` 82 条声明（其中 1 条是 `absent`
     型缺席断言：runner 镜像 readme 里没有 `webkit2gtk`），每条记
@@ -1130,7 +1130,7 @@ Apple Silicon Mac、x64/ARM64 Windows、x64 Linux；引擎以 llama.cpp（GGUF�
 段数打 0 就意味着闸门什么都没查），
 其中 **15 段含判据**（认 `check(` / `SystemExit` / `assert` / `sys.exit(` —— 最后这个是这轮补的：
 `ocr-proof` 那段工具链版本闸就是靠 `sys.exit("工具链低于…")` 红的，只找前三个会漏），
-5 段是取数与打印。被本地预跑引用到的是 **8 个 (job, 步骤名) 组合**：
+5 段是取数与打印。被本地预跑引用到的是 **7 个 (job, 步骤名) 组合**：
 `headless-inference 起常驻 llama-server`、`ocr-proof 认得出那个词`、`ocr-proof 编译 CLI`、
 `ocr-catalog digest`、`toolbelt-pins --json`、`subtitle-proof 常驻 whisper-server`、
 `image-proof 常驻 sd-server`、`image-proof 生成一张小图`；这两份测试文件合起来 **44 条用例**

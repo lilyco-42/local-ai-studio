@@ -1286,9 +1286,10 @@ jobs:
           test -n "$ready" || { echo "60 次探测内没就绪；日志尾巴："; tail -40 server.log; exit 1; }
           echo "::notice::入门权重常驻 server 第 $i 次探测就绪"
           # 与 headless-inference 同两条负向对照：旗标传了 ≠ 门禁生效。
-          # /health 是公开端点，所以拿 /props 验钥匙。
-          noauth=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "http://127.0.0.1:8080/props")
-          test "$noauth" = "401" || { echo "不带头访问 /props 得到 $noauth，不是 401"; tail -20 server.log; exit 1; }
+          # b11804 把 /props 也列入公开路径；用受保护的 OpenAI POST 路由验证 API key。
+          noauth=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 \
+            -H 'Content-Type: application/json' -d '{}' "http://127.0.0.1:8080/v1/chat/completions")
+          test "$noauth" = "401" || { echo "不带头访问 /v1/chat/completions 得到 $noauth，不是 401"; tail -20 server.log; exit 1; }
           acao_local=$(curl -sS -D - -o /dev/null --max-time 10 -H 'Origin: http://localhost:1420' \
             "http://127.0.0.1:8080/health" | tr -d '\r' | awk -F': ' 'tolower($1)=="access-control-allow-origin"{print $2}')
           test "$acao_local" = "http://localhost:1420" || { echo "localhost 来源没被反射，ACAO=$acao_local"; exit 1; }
@@ -1430,10 +1431,11 @@ jobs:
           done
           test -n "$ready" || { echo "server 60 次探测（约 2 分钟）内没就绪"; tail -40 server.log; exit 1; }
           echo "::notice::llama-server 第 $i 次探测就绪"
-          # 负向对照：钥匙设了以后，/props 不带头必须是 401（/health 与 /v1/health 是公开端点）
-          noauth=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "http://127.0.0.1:8080/props")
-          test "$noauth" = "401" || { echo "带钥匙起来后，不带头访问 /props 得到 $noauth，不是 401"; tail -20 server.log; exit 1; }
-          echo "::notice::不带头访问 /props 得到 401（门禁真的生效）"
+          # b11804 将 /props 也列为公开端点；用受保护的 OpenAI POST 路由做无钥匙负向对照。
+          noauth=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 \
+            -H 'Content-Type: application/json' -d '{}' "http://127.0.0.1:8080/v1/chat/completions")
+          test "$noauth" = "401" || { echo "不带头访问 /v1/chat/completions 得到 $noauth，不是 401"; tail -20 server.log; exit 1; }
+          echo "::notice::不带头访问 /v1/chat/completions 得到 401（门禁真的生效）"
           # CORS 正负对照：localhost 来源被反射，非本机来源拿不到 Access-Control-Allow-Origin。
           acao_local=$(curl -sS -D - -o /dev/null --max-time 10 -H 'Origin: http://localhost:1420' \
             "http://127.0.0.1:8080/health" | tr -d '\r' | awk -F': ' 'tolower($1)=="access-control-allow-origin"{print $2}')
