@@ -7,12 +7,8 @@
     `result.images[0].b64_json`：examples/server/async_jobs.cpp:190 逐张 b64、
     :192-194 拼成 result.images，:284 产出 base64）。
 
-为什么读 tEXt 而不是读 stdout：上游把参数字符串交给编码函数
-（examples/common/media_io.cpp 的 stbi_write_png(..., parameters) →
-thirdparty/stb_image_write.h 落成 keyword="parameters" 的 tEXt 块），
-且默认开着 —— examples/common/common.h:219 写着 `embed_image_metadata = true`，
-只有 `--disable-image-metadata` 会关（examples/common/common.cpp:1392-1395）。
-所以 tEXt 里能读到 Steps/Size 同时证明两件事：参数被吃进去了、也被写进产物了。
+为什么读 PNG 文本块而不是读 stdout：上游会把参数写入 keyword="parameters" 的 tEXt 或 iTXt 块；
+不同版本/写出器可能选择不同块类型，解析器两种都认。
 只比文件签名与块结构，绝不比像素：像素会因指令集/浮点差异而不同。
 """
 from __future__ import annotations
@@ -24,6 +20,7 @@ import json
 import re
 import struct
 import sys
+import zlib
 
 SIGN = bytes([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
 
@@ -45,12 +42,36 @@ def parse_png(b: bytes) -> tuple[dict, list[str]]:
         typ = b[pos + 4:pos + 8].decode("latin-1")
         body = b[pos + 8:pos + 8 + ln]
         info["chunks"].append(typ)
-        if typ in ("tEXt", "zTXt") and b"\x00" in body:
+        if typ == "tEXt" and b"\x00" in body:
             kw, _, val = body.partition(b"\x00")
-            # zTXt 的正文是 "压缩标志 + deflate"，而 sd.cpp 这条路只写 tEXt；
-            # 真遇到 zTXt 时不要把原始字节当文本比进去。
-            if typ == "tEXt":
-                info["texts"][kw.decode("latin-1")] = val.decode("utf-8", "replace")
+            info["texts"][kw.decode("latin-1")] = val.decode("utf-8", "replace")
+        elif typ == "iTXt" and b"\x00" in body:
+            kw, _, rest = body.partition(b"\x00")
+            if len(rest) < 2:
+                problems.append("iTXt 块缺少压缩标志或压缩方法")
+            else:
+                compression_flag, compression_method = rest[0], rest[1]
+                rest = rest[2:]
+                _language, sep, rest = rest.partition(b"\x00")
+                if not sep:
+                    problems.append("iTXt 块缺少语言标签终止符")
+                else:
+                    _translated, sep, val = rest.partition(b"\x00")
+                    if not sep:
+                        problems.append("iTXt 块缺少翻译关键字终止符")
+                    elif compression_method != 0:
+                        problems.append(f"iTXt 使用未知压缩方法 {compression_method}")
+                    elif compression_flag not in (0, 1):
+                        problems.append(f"iTXt 使用未知压缩标志 {compression_flag}")
+                    else:
+                        if compression_flag == 1:
+                            try:
+                                val = zlib.decompress(val)
+                            except zlib.error as exc:
+                                problems.append(f"iTXt 正文解压失败：{exc}")
+                                val = None
+                        if val is not None:
+                            info["texts"][kw.decode("latin-1")] = val.decode("utf-8", "replace")
         if ln + 12 > len(b) - pos:
             problems.append(f"块 {typ} 声明长度 {ln} 超出文件尾")
             break
@@ -71,7 +92,7 @@ def judge(info: dict, problems: list[str], *, steps: int | None,
         return out
     params = info["params"]
     if not params:
-        out.append('产物里没有 tEXt/parameters —— 元数据没嵌进去（默认嵌，'
+        out.append('产物里没有 tEXt/iTXt 的 parameters —— 元数据没嵌进去（默认嵌，'
                    '只有 --disable-image-metadata 会关）；关键字实有：'
                    + (",".join(sorted(info["texts"])) or "无"))
         return out
@@ -159,7 +180,7 @@ def main(argv: list[str]) -> int:
     print(f"字节数 = {info['bytes']}（来源 {'b64_json' if a.b64_from else a.png}）")
     print(f"IHDR 画布 = {info['width']}x{info['height']}")
     print(f"块序列 = {info['chunks'][:14]}{' …' if len(info['chunks']) > 14 else ''}")
-    print(f"tEXt 关键字 = {sorted(info['texts'])}")
+    print(f"文本块关键字 = {sorted(info['texts'])}")
     if info["params"]:
         print("parameters 片段 = " + info["params"][:220].replace("\n", " | "))
     bad = judge(info, problems, steps=a.steps, size=size, min_bytes=a.min_bytes)

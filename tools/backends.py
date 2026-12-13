@@ -33,6 +33,8 @@ PAYLOAD = os.path.join(ROOT, "pins", "payload-plan.json")
 BACKEND_TOKENS = (
     (re.compile(r"opencl-adreno", re.IGNORECASE), "opencl-adreno", None),
     (re.compile(r"cublas", re.IGNORECASE), "cublas", None),
+    # Upstream ships a distinct Ubuntu s390x zDNN build; it is not the CPU asset.
+    (re.compile(r"(?<![a-z])zdnn(?![a-z])", re.IGNORECASE), "zdnn", None),
     (re.compile(r"cuda[-_.]?([0-9]+(?:[._][0-9]+)*)", re.IGNORECASE), "cuda", 1),
     (re.compile(r"(?<![a-z])cu([0-9]+)", re.IGNORECASE), "cuda", 1),
     (re.compile(r"rocm[-_.]?([0-9]+(?:[._][0-9]+)*)", re.IGNORECASE), "rocm", 1),
