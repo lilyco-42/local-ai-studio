@@ -284,7 +284,7 @@ impl Contract {
                     "{name}/{os}/{tier}: {t:?} 不是完整的占位符（外壳只替换整段 {{name}}）"
                 ));
             }
-            let is_cors_origin = i > 0 && row[i - 1] == "--cors-origins";
+            let is_cors_origin = i > 0 && cors_flags.iter().any(|flag| flag == &row[i - 1]);
             if t.contains("0.0.0.0") || (t.contains("localhost:") && !is_cors_origin) {
                 bad.push(format!("{name}/{os}/{tier}: {t:?} 不是回环地址写法"));
             }
